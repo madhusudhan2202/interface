@@ -143,7 +143,7 @@ def create_sample_lms_data(admin_user_id: str, regular_user_id: str):
     
     # Insert all activities
     if activities:
-        await database.lms_activities.insert_many(activities)
+        database.lms_activities.insert_many(activities)
     
     print(f"✅ Created {len(activities)} sample LMS activities")
     print(f"📊 Data includes:")
