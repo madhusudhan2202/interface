@@ -161,16 +161,16 @@ def create_sample_lms_data(admin_user_id: str, regular_user_id: str):
     print(f"  - Total Learning Time: {total_time:,} minutes ({total_time/60:.1f} hours)")
     print(f"  - Average Time per Activity: {total_time/len(activities):.1f} minutes")
 
-async def main():
+def main():
     """Main function to create all demo data"""
     print("🚀 Creating LMS Analytics Demo Data...")
     
     try:
         # Create users
-        admin_user_id, regular_user_id = await create_demo_users()
+        admin_user_id, regular_user_id = create_demo_users()
         
         # Create sample LMS data
-        await create_sample_lms_data(admin_user_id, regular_user_id)
+        create_sample_lms_data(admin_user_id, regular_user_id)
         
         print("\n✅ Demo data creation completed successfully!")
         print("\n🔑 You can now login with:")
@@ -184,4 +184,4 @@ async def main():
         client.close()
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
