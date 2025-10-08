@@ -102,10 +102,15 @@ class LMSAnalyticsAPITester:
         
         response = self.make_request("POST", "/api/login", json_data=invalid_login_data)
         if response and response.status_code == 400:
-            self.log_test("Invalid Login", True, "Correctly rejected invalid credentials")
+            data = response.json()
+            if "detail" in data and "Invalid email or password" in data["detail"]:
+                self.log_test("Invalid Login", True, "Correctly rejected invalid credentials")
+            else:
+                self.log_test("Invalid Login", False, "Unexpected error message", data)
         else:
             status = response.status_code if response else "N/A"
-            self.log_test("Invalid Login", False, f"Expected 400 status, got {status}")
+            error_msg = response.text if response else "Request failed"
+            self.log_test("Invalid Login", False, f"Expected 400 status, got {status}", error_msg)
         
         # Test 4: User registration
         new_user_data = {
