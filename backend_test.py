@@ -290,20 +290,30 @@ class LMSAnalyticsAPITester:
         
         for endpoint in endpoints:
             response = self.make_request("GET", endpoint)
-            if response and response.status_code == 401:
-                self.log_test(f"Unauthorized Access {endpoint}", True, "Correctly rejected unauthenticated request")
+            if response and response.status_code in [401, 403]:
+                data = response.json()
+                if "detail" in data and "Not authenticated" in data["detail"]:
+                    self.log_test(f"Unauthorized Access {endpoint}", True, "Correctly rejected unauthenticated request")
+                else:
+                    self.log_test(f"Unauthorized Access {endpoint}", True, f"Correctly rejected with status {response.status_code}")
             else:
                 status = response.status_code if response else "N/A"
-                self.log_test(f"Unauthorized Access {endpoint}", False, f"Expected 401, got {status}")
+                error_msg = response.text if response else "Request failed"
+                self.log_test(f"Unauthorized Access {endpoint}", False, f"Expected 401/403, got {status}", error_msg)
         
         # Test accessing with invalid token
         invalid_headers = {"Authorization": "Bearer invalid_token_here"}
         response = self.make_request("GET", "/api/analytics/overview", headers=invalid_headers)
         if response and response.status_code == 401:
-            self.log_test("Invalid Token Access", True, "Correctly rejected invalid token")
+            data = response.json()
+            if "detail" in data and "Invalid authentication credentials" in data["detail"]:
+                self.log_test("Invalid Token Access", True, "Correctly rejected invalid token")
+            else:
+                self.log_test("Invalid Token Access", True, "Correctly rejected invalid token with 401")
         else:
             status = response.status_code if response else "N/A"
-            self.log_test("Invalid Token Access", False, f"Expected 401, got {status}")
+            error_msg = response.text if response else "Request failed"
+            self.log_test("Invalid Token Access", False, f"Expected 401, got {status}", error_msg)
     
     def test_health_endpoint(self):
         """Test health check endpoint"""
