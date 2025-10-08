@@ -20,11 +20,11 @@ database = client[DB_NAME]
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode('utf-8'), bcrypt.gensalt()).decode('utf-8')
 
-async def create_demo_users():
+def create_demo_users():
     """Create demo admin and user accounts"""
     
     # Clear existing users
-    await database.users.delete_many({})
+    database.users.delete_many({})
     
     # Create admin user
     admin_user = {
@@ -46,7 +46,7 @@ async def create_demo_users():
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     
-    await database.users.insert_many([admin_user, regular_user])
+    database.users.insert_many([admin_user, regular_user])
     print("✅ Created demo users:")
     print("  Admin: admin@demo.com / password")
     print("  User: user@demo.com / password")
