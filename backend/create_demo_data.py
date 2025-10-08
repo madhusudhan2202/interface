@@ -53,11 +53,11 @@ def create_demo_users():
     
     return admin_user["_id"], regular_user["_id"]
 
-async def create_sample_lms_data(admin_user_id: str, regular_user_id: str):
+def create_sample_lms_data(admin_user_id: str, regular_user_id: str):
     """Create comprehensive sample LMS data"""
     
     # Clear existing LMS data
-    await database.lms_activities.delete_many({})
+    database.lms_activities.delete_many({})
     
     # Define data parameters
     technologies = [
