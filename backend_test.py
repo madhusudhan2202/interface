@@ -50,7 +50,8 @@ class LMSAnalyticsAPITester:
             
             return response
         except requests.exceptions.RequestException as e:
-            return None, str(e)
+            print(f"Request exception for {url}: {e}")
+            return None
     
     def test_authentication_endpoints(self):
         """Test all authentication endpoints"""
