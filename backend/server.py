@@ -15,6 +15,7 @@ import json
 from collections import defaultdict, Counter
 import asyncio
 from dotenv import load_dotenv
+import threading
 
 # Load environment variables
 load_dotenv()
@@ -157,9 +158,9 @@ def parse_excel_date(date_value):
 
 # Authentication endpoints
 @app.post("/api/register", response_model=Token)
-async def register_user(user_data: UserCreate):
+def register_user(user_data: UserCreate):
     # Check if user exists
-    existing_user = await database.users.find_one({"email": user_data.email})
+    existing_user = database.users.find_one({"email": user_data.email})
     if existing_user:
         raise HTTPException(status_code=400, detail="Email already registered")
     
@@ -173,7 +174,7 @@ async def register_user(user_data: UserCreate):
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     
-    await database.users.insert_one(user_dict)
+    database.users.insert_one(user_dict)
     
     # Create access token
     access_token = create_access_token(data={"sub": user_dict["_id"], "role": user_dict["role"]})
@@ -186,8 +187,8 @@ async def register_user(user_data: UserCreate):
     )
 
 @app.post("/api/login", response_model=Token)
-async def login_user(user_data: UserLogin):
-    user = await database.users.find_one({"email": user_data.email})
+def login_user(user_data: UserLogin):
+    user = database.users.find_one({"email": user_data.email})
     if not user or not verify_password(user_data.password, user["password_hash"]):
         raise HTTPException(status_code=400, detail="Invalid email or password")
     
@@ -202,9 +203,9 @@ async def login_user(user_data: UserLogin):
 
 # Data import endpoint
 @app.post("/api/import-excel")
-async def import_excel_data(file: UploadFile = File(...), current_user: User = Depends(get_admin_user)):
+def import_excel_data(file: UploadFile = File(...), current_user: User = Depends(get_admin_user)):
     try:
-        contents = await file.read()
+        contents = file.file.read()
         df = pd.read_excel(io.BytesIO(contents))
         
         # Expected columns: UserID, Techno, AccessDate, CompletionStatus, Time Spent, Device, Country
@@ -234,12 +235,15 @@ async def import_excel_data(file: UploadFile = File(...), current_user: User = D
         
         if activities:
             # Clear existing data
-            await database.lms_activities.delete_many({})
+            database.lms_activities.delete_many({})
             # Insert new data
-            await database.lms_activities.insert_many(activities)
+            database.lms_activities.insert_many(activities)
             
-            # Broadcast update to all connected clients
-            await manager.broadcast(json.dumps({"type": "data_updated", "count": len(activities)}))
+            # Broadcast update to all connected clients (async operation)
+            def broadcast_update():
+                asyncio.create_task(manager.broadcast(json.dumps({"type": "data_updated", "count": len(activities)})))
+            
+            threading.Thread(target=broadcast_update).start()
         
         return {"message": f"Successfully imported {len(activities)} records"}
     
@@ -248,7 +252,7 @@ async def import_excel_data(file: UploadFile = File(...), current_user: User = D
 
 # Analytics endpoints
 @app.get("/api/analytics/popular-courses")
-async def get_popular_courses(current_user: User = Depends(get_current_user)):
+def get_popular_courses(current_user: User = Depends(get_current_user)):
     pipeline = []
     
     # If user is not admin, filter by their data only
@@ -261,11 +265,11 @@ async def get_popular_courses(current_user: User = Depends(get_current_user)):
         {"$limit": 10}
     ])
     
-    result = await database.lms_activities.aggregate(pipeline).to_list(length=None)
+    result = list(database.lms_activities.aggregate(pipeline))
     return [{"course": item["_id"], "enrollments": item["count"], "avg_time": round(item["avg_time"], 2)} for item in result]
 
 @app.get("/api/analytics/completion-rates")
-async def get_completion_rates(current_user: User = Depends(get_current_user)):
+def get_completion_rates(current_user: User = Depends(get_current_user)):
     pipeline = []
     
     if current_user.role != "admin":
@@ -276,13 +280,13 @@ async def get_completion_rates(current_user: User = Depends(get_current_user)):
         {"$sort": {"count": -1}}
     ])
     
-    result = await database.lms_activities.aggregate(pipeline).to_list(length=None)
+    result = list(database.lms_activities.aggregate(pipeline))
     total = sum(item["count"] for item in result)
     
     return [{"status": item["_id"], "count": item["count"], "percentage": round((item["count"] / total) * 100, 2)} for item in result]
 
 @app.get("/api/analytics/time-analysis")
-async def get_time_analysis(current_user: User = Depends(get_current_user)):
+def get_time_analysis(current_user: User = Depends(get_current_user)):
     pipeline = []
     
     if current_user.role != "admin":
@@ -302,11 +306,11 @@ async def get_time_analysis(current_user: User = Depends(get_current_user)):
         {"$sort": {"total_time": -1}}
     ])
     
-    result = await database.lms_activities.aggregate(pipeline).to_list(length=None)
+    result = list(database.lms_activities.aggregate(pipeline))
     return [{"course": item["_id"], **{k: round(v, 2) if isinstance(v, float) else v for k, v in item.items() if k != "_id"}} for item in result]
 
 @app.get("/api/analytics/device-usage")
-async def get_device_usage(current_user: User = Depends(get_current_user)):
+def get_device_usage(current_user: User = Depends(get_current_user)):
     pipeline = []
     
     if current_user.role != "admin":
@@ -317,13 +321,13 @@ async def get_device_usage(current_user: User = Depends(get_current_user)):
         {"$sort": {"count": -1}}
     ])
     
-    result = await database.lms_activities.aggregate(pipeline).to_list(length=None)
+    result = list(database.lms_activities.aggregate(pipeline))
     total = sum(item["count"] for item in result)
     
     return [{"device": item["_id"], "count": item["count"], "percentage": round((item["count"] / total) * 100, 2)} for item in result]
 
 @app.get("/api/analytics/time-series")
-async def get_time_series_data(current_user: User = Depends(get_current_user)):
+def get_time_series_data(current_user: User = Depends(get_current_user)):
     pipeline = []
     
     if current_user.role != "admin":
@@ -342,15 +346,15 @@ async def get_time_series_data(current_user: User = Depends(get_current_user)):
         {"$sort": {"_id.year": 1, "_id.month": 1}}
     ])
     
-    result = await database.lms_activities.aggregate(pipeline).to_list(length=None)
+    result = list(database.lms_activities.aggregate(pipeline))
     return [{"year": item["_id"]["year"], "month": item["_id"]["month"], "count": item["count"], "total_time": item["total_time"]} for item in result]
 
 @app.get("/api/analytics/overview")
-async def get_analytics_overview(current_user: User = Depends(get_current_user)):
+def get_analytics_overview(current_user: User = Depends(get_current_user)):
     match_filter = {} if current_user.role == "admin" else {"user_id": current_user.id}
     
     # Total records
-    total_activities = await database.lms_activities.count_documents(match_filter)
+    total_activities = database.lms_activities.count_documents(match_filter)
     
     # Unique users (only for admin)
     unique_users = 0
@@ -360,7 +364,7 @@ async def get_analytics_overview(current_user: User = Depends(get_current_user))
             {"$group": {"_id": "$user_id"}},
             {"$count": "unique_users"}
         ]
-        result = await database.lms_activities.aggregate(pipeline).to_list(length=None)
+        result = list(database.lms_activities.aggregate(pipeline))
         unique_users = result[0]["unique_users"] if result else 0
     
     # Unique courses
@@ -369,7 +373,7 @@ async def get_analytics_overview(current_user: User = Depends(get_current_user))
         {"$group": {"_id": "$techno"}},
         {"$count": "unique_courses"}
     ]
-    result = await database.lms_activities.aggregate(pipeline).to_list(length=None)
+    result = list(database.lms_activities.aggregate(pipeline))
     unique_courses = result[0]["unique_courses"] if result else 0
     
     # Average completion rate
@@ -377,7 +381,7 @@ async def get_analytics_overview(current_user: User = Depends(get_current_user))
         {"$match": match_filter},
         {"$group": {"_id": "$completion_status", "count": {"$sum": 1}}}
     ]
-    completion_data = await database.lms_activities.aggregate(pipeline).to_list(length=None)
+    completion_data = list(database.lms_activities.aggregate(pipeline))
     completed_count = next((item["count"] for item in completion_data if item["_id"] == "Completed"), 0)
     completion_rate = round((completed_count / total_activities) * 100, 2) if total_activities > 0 else 0
     
@@ -401,7 +405,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
         manager.disconnect(user_id)
 
 @app.get("/api/health")
-async def health_check():
+def health_check():
     return {"status": "healthy", "timestamp": datetime.now(timezone.utc).isoformat()}
 
 if __name__ == "__main__":
