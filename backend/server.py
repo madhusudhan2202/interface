@@ -34,7 +34,7 @@ app.add_middleware(
 MONGO_URL = os.getenv("MONGO_URL", "mongodb://localhost:27017")
 DB_NAME = os.getenv("DB_NAME", "lms_analytics")
 
-client = motor.asyncio.AsyncIOMotorClient(MONGO_URL)
+client = pymongo.MongoClient(MONGO_URL)
 database = client[DB_NAME]
 
 # JWT settings
